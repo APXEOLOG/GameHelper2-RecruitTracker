@@ -9,7 +9,7 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas
 - **Star** the soldiers you need: they stay on top of the list and stand out on the atlas.
 - **Route:** click an outpost to draw the shortest route to it from the maps you can open now. Click it again to clear.
 - **Labels:** the soldier's name on each outpost, for all or only starred soldiers.
-- **Memory:** the game only loads part of the atlas at a time, so outposts you have seen are remembered for each character. Those show "not loaded" until you pan back to them.
+- **Memory:** the game only loads part of the atlas at a time, so outposts you have seen are remembered until you switch character or close GameHelper. Nothing is saved to disk. Those show "not loaded" until you pan back to them.
 
 "Maps away" is the number of maps to finish before the outpost opens. "open" means you can hire there now. Outposts the game marks completed are hidden by default, and so are open outposts with 0 units (a game bug).
 

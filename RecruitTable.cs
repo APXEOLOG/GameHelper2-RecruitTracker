@@ -40,21 +40,17 @@ namespace RecruitTracker
         private const int BucketCount = 16;
         private const int BucketSize = 0x40;
         private const int RowSize = 65;
-        private readonly Dictionary<string, Recruit> byId;
 
         private RecruitTable(IReadOnlyList<Recruit> rows, IReadOnlyList<string> factions)
         {
             this.Rows = rows;
             this.Factions = factions;
-            this.byId = rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
         }
 
         public IReadOnlyList<Recruit> Rows { get; }
 
         /// <summary>Gets faction names by row; row 0 is "no faction". Empty when they couldn't be read.</summary>
         public IReadOnlyList<string> Factions { get; }
-
-        public Recruit? Find(string id) => this.byId.GetValueOrDefault(id);
 
         /// <summary>Reads the table, or explains why it can't be used.</summary>
         public static RecruitTable? TryLoad(nint fileRoot, out string error)

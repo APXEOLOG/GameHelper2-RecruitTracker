@@ -3,7 +3,7 @@
 | File | Role |
 |---|---|
 | `RecruitTable.cs` | Finds and reads `ConquerorsAtlasRecruits.dat` (soldier, power, faction, tags). |
-| `Outposts.cs` | Reads outposts from `GameUi.AtlasMaps`, remembers them per character, finds routes. |
+| `Outposts.cs` | Reads outposts from `GameUi.AtlasMaps`, remembers them in memory (never on disk), finds routes. |
 | `RecruitTrackerCore.cs` | Plugin lifecycle, settings, atlas labels and route. |
 | `RecruitTrackerCore.Window.cs` | The list window. |
 

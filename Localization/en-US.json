@@ -16,8 +16,6 @@
   "tier.basic": "Basic",
   "tier.veteran": "Veteran",
   "tier.elite": "Elite",
-  "settings.forget": "Forget remembered outposts",
-  "settings.forget_tooltip": "Outposts are remembered for each character, because the game only loads part of the atlas at a time. Use this after starting a new league with the same character name.",
   "settings.status": "Status",
   "window.title": "Recruitment outposts",
   "window.loading": "Open the atlas to load the outposts.",

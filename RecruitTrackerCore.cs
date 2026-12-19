@@ -27,7 +27,6 @@ namespace RecruitTracker
         private static readonly TimeSpan ErrorPause = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan TableRetry = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(10);
         private readonly OutpostTracker tracker = new();
         private Task<(RecruitTable? Table, string Error)>? tableTask;
         private RecruitTable? table;
@@ -39,14 +38,8 @@ namespace RecruitTracker
         private DateTime pausedUntil = DateTime.MinValue;
         private DateTime nextRefresh = DateTime.MinValue;
         private DateTime nextTableTry = DateTime.MinValue;
-        private DateTime nextSave = DateTime.MinValue;
 
         private string SettingPathname => Path.Join(this.DllDirectory, "config", "settings.txt");
-
-        private string SeenPathname => Path.Join(
-            this.DllDirectory,
-            "config",
-            $"outposts_{string.Concat(this.character.Split(Path.GetInvalidFileNameChars()))}.json");
 
         /// <inheritdoc />
         public override void OnEnable(bool isGameOpened)
@@ -61,8 +54,7 @@ namespace RecruitTracker
         /// <inheritdoc />
         public override void OnDisable()
         {
-            this.SaveSeen();
-            this.tracker.Clear(forget: false);
+            this.tracker.Clear();
             this.character = string.Empty;
             this.table = null;
             this.tableTask = null;
@@ -95,13 +87,6 @@ namespace RecruitTracker
             ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Starred and route colour", "StarColor"), ref this.Settings.StarColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.veteran_color", "Veteran colour", "VeteranColor"), ref this.Settings.VeteranColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.elite_color", "Elite colour", "EliteColor"), ref this.Settings.EliteColor);
-            if (ImGui.Button(this.PluginText.Label("settings.forget", "Forget remembered outposts", "Forget")))
-            {
-                this.tracker.Clear(forget: true);
-                this.selected = null;
-            }
-
-            ImGuiHelper.ToolTip(this.T("settings.forget_tooltip", "Outposts are remembered for each character, because the game only loads part of the atlas at a time. Use this after starting a new league with the same character name."));
             ImGui.TextUnformatted($"{this.T("settings.status", "Status")}: {this.StatusText()}");
             if (this.lastError.Length > 0) ImGui.TextWrapped($"Last error: {this.lastError.Replace("%", "%%", StringComparison.Ordinal)}");
         }
@@ -125,12 +110,6 @@ namespace RecruitTracker
                     this.SwitchCharacter();
                     this.detectedFaction = DetectFaction();
                     this.tracker.Update(ui.AtlasMaps, this.table);
-                }
-
-                if (this.tracker.Dirty && now >= this.nextSave)
-                {
-                    this.nextSave = now + SaveInterval;
-                    this.SaveSeen();
                 }
 
                 this.DrawAtlas(atlas, ui.AtlasMaps);
@@ -214,26 +193,9 @@ namespace RecruitTracker
                 player.Name.Length == 0 || player.Name == this.character)
                 return;
 
-            this.SaveSeen();
-            this.tracker.Clear(forget: false);
+            this.tracker.Clear();
             this.selected = null;
             this.character = player.Name;
-            try
-            {
-                if (File.Exists(this.SeenPathname)) this.tracker.Load(File.ReadAllText(this.SeenPathname));
-            }
-            catch (Exception ex)
-            {
-                // A broken file only costs the remembered outposts.
-                Console.WriteLine($"[RecruitTracker] ignoring {this.SeenPathname}: {ex.Message}");
-            }
-        }
-
-        private void SaveSeen()
-        {
-            if (!this.tracker.Dirty || this.character.Length == 0) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(this.SeenPathname)!);
-            File.WriteAllText(this.SeenPathname, this.tracker.Save());
         }
 
         /// <summary>Gets the player's faction as a row of <see cref="RecruitTable.Factions" />; 0 when unknown.</summary>

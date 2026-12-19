@@ -7,11 +7,10 @@ namespace RecruitTracker
     using GameHelper;
     using GameHelper.RemoteEnums;
     using GameHelper.RemoteObjects.States.InGameStateObjects;
-    using Newtonsoft.Json;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
 
-    /// <summary>What is remembered about an outpost between sessions.</summary>
-    internal sealed record SeenOutpost(int X, int Y, string RecruitId, AtlasMapNodeState State, int? Units = null);
+    /// <summary>What is remembered about an outpost while the game has it unloaded.</summary>
+    internal sealed record SeenOutpost(Recruit Recruit, AtlasMapNodeState State, int? Units);
 
     /// <summary>An outpost to show. Index is -1 when the game doesn't have it loaded right now.</summary>
     internal sealed record Outpost(Grid Grid, Recruit Recruit, AtlasMapNodeState State, int Index, List<Grid>? Path)
@@ -45,27 +44,10 @@ namespace RecruitTracker
 
         public IReadOnlyList<Outpost> Outposts { get; private set; } = [];
 
-        /// <summary>Gets a value indicating whether the remembered outposts changed since the last save.</summary>
-        public bool Dirty { get; private set; }
-
-        public void Load(string json)
-        {
-            foreach (var s in JsonConvert.DeserializeObject<List<SeenOutpost>>(json) ?? [])
-                this.seen[new Grid(s.X, s.Y)] = s;
-        }
-
-        public string Save()
-        {
-            this.Dirty = false;
-            return JsonConvert.SerializeObject(this.seen.Values);
-        }
-
-        /// <summary>Empties the list. With <paramref name="forget" /> the next save empties the file too.</summary>
-        public void Clear(bool forget)
+        public void Clear()
         {
             this.seen.Clear();
             this.Outposts = [];
-            this.Dirty = forget;
         }
 
         public void Update(IReadOnlyList<AtlasMapNode> nodes, RecruitTable table)
@@ -82,29 +64,24 @@ namespace RecruitTracker
             foreach (var node in nodes)
             {
                 // Something else stands where an outpost was: another atlas. Forget it.
-                if (node.MapId.Length > 0 && node.MapId != OutpostMapId && this.seen.Remove(node.GridPosition))
-                    this.Dirty = true;
+                if (node.MapId.Length > 0 && node.MapId != OutpostMapId) this.seen.Remove(node.GridPosition);
             }
 
             var loaded = new Dictionary<Grid, int>();
             for (var i = 0; i < outposts.Count; i++)
             {
                 var node = outposts[i];
-                var now = new SeenOutpost(node.GridPosition.X, node.GridPosition.Y, table.Rows[indexes[i]].Id, node.State, UnitsLeft(node));
                 loaded[node.GridPosition] = node.Index;
-                if (this.seen.TryGetValue(node.GridPosition, out var before) && before == now) continue;
-                this.seen[node.GridPosition] = now;
-                this.Dirty = true;
+                this.seen[node.GridPosition] = new SeenOutpost(table.Rows[indexes[i]], node.State, UnitsLeft(node));
             }
 
             var routes = new Routes(nodes);
             var result = new List<Outpost>();
             foreach (var (grid, s) in this.seen)
             {
-                if (table.Find(s.RecruitId) is not { } recruit) continue;
                 var outpost = loaded.TryGetValue(grid, out var index)
-                    ? new Outpost(grid, recruit, s.State, index, routes.To(grid))
-                    : new Outpost(grid, recruit, s.State, -1, null);
+                    ? new Outpost(grid, s.Recruit, s.State, index, routes.To(grid))
+                    : new Outpost(grid, s.Recruit, s.State, -1, null);
                 result.Add(outpost with { Units = s.Units });
             }
 
