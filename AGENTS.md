@@ -1,0 +1,21 @@
+# RecruitTracker: notes for agents
+
+| File | Role |
+|---|---|
+| `RecruitTable.cs` | Finds and reads `ConquerorsAtlasRecruits.dat` (soldier, power, cost, tags). |
+| `Outposts.cs` | Reads outposts from `GameUi.AtlasMaps`, remembers them per character, finds routes. |
+| `RecruitTrackerCore.cs` | Plugin lifecycle, settings, atlas labels and route. |
+| `RecruitTrackerCore.Window.cs` | The list window. |
+
+**Display only.** Never click, type, move the mouse or send input to the game. Memory access is read-only (`Core.Process.TryRead`).
+
+## Game layout (PoE2 1.0.0c, Dec 2026)
+
+- Outposts are atlas nodes with map id `Conquerors_Endgame_Recruit`. Each has exactly one connection, so it is always the end of a route.
+- Node widget `+0x367` (byte): row in `ConquerorsAtlasRecruits.dat`. It is 0 on every other map, and row 0 is a real soldier. `OutpostTracker.LayoutLooksRight` relies on that to detect a moved offset.
+- Node `+0x368` and `+0x36A` (int16): -1 until the outpost opens, then two numbers of unknown meaning.
+- `ConquerorsAtlasRecruits.dat`: 65-byte rows, `+24` pointer to the `ConquerorsTroopTypes.dat` row, `+40` int hire cost. `ConquerorsRecruits.dat` is a different table (campaign rewards).
+- Troop row: `+0` id, `+29` name, `+77` power, `+221` tag list (count, pointer to 16-byte references).
+- The table isn't referenced from the atlas. `RecruitTable.FindFile` walks the loaded-files root (`Core.CurrentAreaLoadedFiles.Address`, 16 buckets of `{hash, file}` entries). File object: `+0x08` name, `+0x18` name length, `+0x28` pointer to `{first row, end}`.
+
+Checked against tooltips: index 49 = Gemling Shieldbearer, index 21 = Iron Thaumaturgist (cost 200).

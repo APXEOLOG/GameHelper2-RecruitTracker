@@ -1,0 +1,22 @@
+# RecruitTracker
+
+A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas **Recruitment Outposts**. It shows which soldier each outpost offers without hovering them one by one, so you can find the types you need.
+
+- **Window** (open while the atlas is open): one row per soldier with its power, hire cost, number of outposts and how many maps away the nearest one is. Click a column to sort. Expand a row to see every outpost.
+- **Search** by name or tag (`beast`, `ranged`, `human`...).
+- **Star** the soldiers you need: they stay on top of the list and stand out on the atlas.
+- **Route:** click an outpost to draw the shortest route to it from the maps you can open now. Click it again to clear.
+- **Labels:** the soldier's name on each outpost, for all or only starred soldiers.
+- **Memory:** the game only loads part of the atlas at a time, so outposts you have seen are remembered for each character. Those show "not loaded" until you pan back to them.
+
+"Maps away" is the number of maps to finish before the outpost opens. "open" means you can hire there now. Outposts the game marks completed are hidden by default.
+
+**Display only.** The plugin never clicks, types or sends anything to the game.
+
+## Install
+
+Needs GameHelper 3.0.9 or newer. Extract `RecruitTracker.zip` into `Plugins\RecruitTracker`, reload the plugins (or restart GameHelper) and enable **RecruitTracker** in the plugin list. Settings are kept in `Plugins\RecruitTracker\config`.
+
+## Build
+
+Clone into `GameHelper2\Plugins\RecruitTracker` and run `dotnet build Plugins\RecruitTracker\RecruitTracker.csproj -c Release`. The zip and `plugin.json` end up in `bin\PluginRelease`.

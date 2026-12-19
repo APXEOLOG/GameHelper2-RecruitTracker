@@ -1,0 +1,290 @@
+// <copyright file="RecruitTrackerCore.cs" company="None">
+// Copyright (c) None. All rights reserved.
+// </copyright>
+
+namespace RecruitTracker
+{
+    using System.Diagnostics;
+    using System.Globalization;
+    using System.Numerics;
+    using System.Runtime.InteropServices;
+    using GameHelper;
+    using GameHelper.Plugin;
+    using GameHelper.RemoteObjects.Components;
+    using GameHelper.RemoteObjects.States.InGameStateObjects;
+    using GameHelper.RemoteObjects.UiElement;
+    using GameHelper.Utils;
+    using ImGuiNET;
+    using Newtonsoft.Json;
+
+    /// <summary>
+    ///     Lists the atlas Recruitment Outposts by soldier type, labels them on the atlas and draws a
+    ///     route to the selected one. Display only: it never clicks, types or sends anything to the game.
+    ///     The window is in RecruitTrackerCore.Window.cs.
+    /// </summary>
+    public sealed partial class RecruitTrackerCore : PCore<RecruitTrackerSettings>
+    {
+        private static readonly TimeSpan ErrorPause = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan RefreshInterval = TimeSpan.FromMilliseconds(500);
+        private static readonly TimeSpan TableRetry = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan SaveInterval = TimeSpan.FromSeconds(10);
+        private readonly OutpostTracker tracker = new();
+        private Task<(RecruitTable? Table, string Error)>? tableTask;
+        private RecruitTable? table;
+        private (uint Pid, nint FileRoot) tableSource;
+        private string tableError = string.Empty;
+        private string character = string.Empty;
+        private string lastError = string.Empty;
+        private DateTime pausedUntil = DateTime.MinValue;
+        private DateTime nextRefresh = DateTime.MinValue;
+        private DateTime nextTableTry = DateTime.MinValue;
+        private DateTime nextSave = DateTime.MinValue;
+
+        private string SettingPathname => Path.Join(this.DllDirectory, "config", "settings.txt");
+
+        private string SeenPathname => Path.Join(
+            this.DllDirectory,
+            "config",
+            $"outposts_{string.Concat(this.character.Split(Path.GetInvalidFileNameChars()))}.json");
+
+        /// <inheritdoc />
+        public override void OnEnable(bool isGameOpened)
+        {
+            if (File.Exists(this.SettingPathname))
+            {
+                var content = File.ReadAllText(this.SettingPathname);
+                this.Settings = JsonConvert.DeserializeObject<RecruitTrackerSettings>(content) ?? new RecruitTrackerSettings();
+            }
+        }
+
+        /// <inheritdoc />
+        public override void OnDisable()
+        {
+            this.SaveSeen();
+            this.tracker.Clear(forget: false);
+            this.character = string.Empty;
+            this.table = null;
+            this.tableTask = null;
+            this.tableSource = default;
+            this.selected = null;
+        }
+
+        /// <inheritdoc />
+        public override void SaveSettings()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(this.SettingPathname)!);
+            File.WriteAllText(this.SettingPathname, JsonConvert.SerializeObject(this.Settings, Formatting.Indented));
+        }
+
+        /// <inheritdoc />
+        public override void DrawSettings()
+        {
+            ImGui.TextWrapped(this.T("plugin.description", string.Empty));
+            ImGui.Checkbox(this.PluginText.Label("settings.show_window", "Show the window while the atlas is open", "ShowWindow"), ref this.Settings.ShowWindow);
+            ImGui.Checkbox(this.PluginText.Label("settings.show_labels", "Show soldier names on the atlas", "ShowLabels"), ref this.Settings.ShowLabels);
+            ImGui.Indent();
+            ImGui.BeginDisabled(!this.Settings.ShowLabels);
+            ImGui.Checkbox(this.PluginText.Label("settings.label_starred", "Only for starred soldiers", "LabelStarred"), ref this.Settings.LabelStarredOnly);
+            ImGui.SliderInt(this.PluginText.Label("settings.label_offset", "Label height offset", "LabelOffset"), ref this.Settings.LabelOffsetY, -80, 80);
+            ImGui.EndDisabled();
+            ImGui.Unindent();
+            ImGui.Checkbox(this.PluginText.Label("settings.hide_completed", "Hide completed outposts", "HideCompleted"), ref this.Settings.HideCompleted);
+            ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Starred and route colour", "StarColor"), ref this.Settings.StarColor);
+            if (ImGui.Button(this.PluginText.Label("settings.forget", "Forget remembered outposts", "Forget")))
+            {
+                this.tracker.Clear(forget: true);
+                this.selected = null;
+            }
+
+            ImGuiHelper.ToolTip(this.T("settings.forget_tooltip", "Outposts are remembered for each character, because the game only loads part of the atlas at a time. Use this after starting a new league with the same character name."));
+            ImGui.TextUnformatted($"{this.T("settings.status", "Status")}: {this.StatusText()}");
+            if (this.lastError.Length > 0) ImGui.TextWrapped($"Last error: {this.lastError.Replace("%", "%%", StringComparison.Ordinal)}");
+        }
+
+        /// <inheritdoc />
+        public override void DrawUI()
+        {
+            var now = DateTime.UtcNow;
+            if (now < this.pausedUntil) return;
+            try
+            {
+                var ui = Core.States.InGameStateObject.GameUi;
+                var atlas = ui.Atlas;
+                if (atlas.Address == IntPtr.Zero || !atlas.IsVisible || ui.RightPanel.IsVisible) return;
+                if (!Core.Process.Foreground && !IsOverlayForeground()) return;
+
+                this.LoadTable(now);
+                if (this.table != null && now >= this.nextRefresh)
+                {
+                    this.nextRefresh = now + RefreshInterval;
+                    this.SwitchCharacter();
+                    this.tracker.Update(ui.AtlasMaps, this.table);
+                }
+
+                if (this.tracker.Dirty && now >= this.nextSave)
+                {
+                    this.nextSave = now + SaveInterval;
+                    this.SaveSeen();
+                }
+
+                this.DrawAtlas(atlas, ui.AtlasMaps);
+            }
+            catch (Exception ex)
+            {
+                // Never let a layout change break the overlay: pause this plugin and log once.
+                this.lastError = ex.Message;
+                this.pausedUntil = now + ErrorPause;
+                Console.WriteLine($"[RecruitTracker] paused for {ErrorPause.TotalSeconds:0} s after an error: {ex}");
+                return;
+            }
+
+            // Outside the try: an exception halfway would leave ImGui's window stack unbalanced anyway.
+            if (this.Settings.ShowWindow) this.DrawWindow();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        // Clicking our own window puts the overlay in the foreground.
+        private static bool IsOverlayForeground()
+        {
+            using var self = Process.GetCurrentProcess();
+            return self.MainWindowHandle == GetForegroundWindow();
+        }
+
+        private static Vector2 Center(UiElementBase element) => element.Position + (element.Size * 0.5f);
+
+        private static bool OnScreen(Vector2 p, Vector2 display) => p.X >= 0 && p.Y >= 0 && p.X <= display.X && p.Y <= display.Y;
+
+        private string T(string key, string fallback) => this.PluginText.T(key, fallback);
+
+        private string StatusText() =>
+            this.table != null ? this.tracker.Status :
+            this.tableError.Length > 0 ? this.tableError :
+            this.T("window.loading", "Open the atlas to load the outposts.");
+
+        /// <summary>Finds the recruit table once per game start, on a background thread.</summary>
+        private void LoadTable(DateTime now)
+        {
+            var source = ((uint)Core.Process.Pid, (nint)Core.CurrentAreaLoadedFiles.Address);
+            if (source != this.tableSource)
+            {
+                this.tableSource = source;
+                this.table = null;
+                this.tableTask = null;
+                this.nextTableTry = DateTime.MinValue;
+            }
+
+            if (this.tableTask is { IsCompleted: true } done)
+            {
+                this.tableTask = null;
+                this.nextTableTry = now + TableRetry;
+                if (done.IsFaulted) this.tableError = done.Exception!.GetBaseException().Message;
+                else (this.table, this.tableError) = done.Result;
+            }
+
+            if (this.table != null || this.tableTask != null || now < this.nextTableTry) return;
+            this.tableTask = Task.Run(() =>
+            {
+                var loaded = RecruitTable.TryLoad(source.Item2, out var error);
+                return (loaded, error);
+            });
+        }
+
+        private void SwitchCharacter()
+        {
+            if (!Core.States.InGameStateObject.CurrentAreaInstance.Player.TryGetComponent<Player>(out var player) ||
+                player.Name.Length == 0 || player.Name == this.character)
+                return;
+
+            this.SaveSeen();
+            this.tracker.Clear(forget: false);
+            this.selected = null;
+            this.character = player.Name;
+            try
+            {
+                if (File.Exists(this.SeenPathname)) this.tracker.Load(File.ReadAllText(this.SeenPathname));
+            }
+            catch (Exception ex)
+            {
+                // A broken file only costs the remembered outposts.
+                Console.WriteLine($"[RecruitTracker] ignoring {this.SeenPathname}: {ex.Message}");
+            }
+        }
+
+        private void SaveSeen()
+        {
+            if (!this.tracker.Dirty || this.character.Length == 0) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(this.SeenPathname)!);
+            File.WriteAllText(this.SeenPathname, this.tracker.Save());
+        }
+
+        private bool Shown(Outpost o) => !this.Settings.HideCompleted || !o.IsCompleted;
+
+        private bool IsStarred(Recruit r) => this.Settings.Starred.Contains(r.Name);
+
+        private void DrawAtlas(UiElementBase atlas, IReadOnlyList<AtlasMapNode> nodes)
+        {
+            var draw = ImGui.GetBackgroundDrawList();
+            var display = ImGui.GetIO().DisplaySize;
+            var scale = MathF.Max(0.5f, display.Y / 1440f);
+            var target = this.selected is { } grid
+                ? this.tracker.Outposts.FirstOrDefault(o => o.Grid.Equals(grid) && o.IsLoaded)
+                : null;
+            if (target != null) this.DrawRoute(draw, atlas, nodes, target, display, scale);
+            if (!this.Settings.ShowLabels) return;
+
+            foreach (var o in this.tracker.Outposts)
+            {
+                var starred = this.IsStarred(o.Recruit);
+                if (!o.IsLoaded || (o != target && (!this.Shown(o) || (this.Settings.LabelStarredOnly && !starred)))) continue;
+                if (atlas[o.Index] is not { } element) continue;
+                var center = Center(element);
+                if (!OnScreen(center, display)) continue;
+
+                var text = starred ? "★ " + o.Recruit.FullName : o.Recruit.FullName;
+                var size = ImGui.CalcTextSize(text);
+                var pos = new Vector2(center.X - (size.X * 0.5f), center.Y + (this.Settings.LabelOffsetY * scale));
+                var pad = new Vector2(4, 2) * scale;
+                var color = ImGuiHelper.Color(starred ? this.Settings.StarColor : new Vector4(0.85f, 0.85f, 0.85f, 1f));
+                draw.AddRectFilled(pos - pad, pos + size + pad, ImGuiHelper.Color(new Vector4(0.05f, 0.05f, 0.05f, 0.85f)), 3f);
+                if (starred || o == target) draw.AddRect(pos - pad, pos + size + pad, color, 3f);
+                draw.AddText(pos, color, text);
+            }
+        }
+
+        private void DrawRoute(
+            ImDrawListPtr draw,
+            UiElementBase atlas,
+            IReadOnlyList<AtlasMapNode> nodes,
+            Outpost target,
+            Vector2 display,
+            float scale)
+        {
+            var indexes = new Dictionary<GameOffsets.Natives.StdTuple2D<int>, int>();
+            foreach (var node in nodes) indexes[node.GridPosition] = node.Index;
+            var points = (target.Path ?? [target.Grid])
+                .Select(g => indexes.TryGetValue(g, out var i) && atlas[i] is { } element ? Center(element) : (Vector2?)null)
+                .ToList();
+
+            var color = ImGuiHelper.Color(this.Settings.StarColor);
+            var outline = ImGuiHelper.Color(new Vector4(0f, 0f, 0f, 0.8f));
+            var thickness = MathF.Max(2f, 4f * scale);
+            for (var i = 1; i < points.Count; i++)
+            {
+                if (points[i - 1] is not { } from || points[i] is not { } to) continue;
+                draw.AddLine(from, to, outline, thickness + 3f);
+                draw.AddLine(from, to, color, thickness);
+            }
+
+            if (points[0] is { } start)
+            {
+                // Point to the first map of the route when it is off screen.
+                if (!OnScreen(start, display)) draw.AddLine(display * 0.5f, start, color, MathF.Max(1f, 2f * scale));
+                draw.AddCircle(start, 18f * scale, color, 0, thickness * 0.6f);
+            }
+
+            if (points[^1] is { } end) draw.AddCircle(end, 26f * scale, color, 0, thickness);
+        }
+    }
+}

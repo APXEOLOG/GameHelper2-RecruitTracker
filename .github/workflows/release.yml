@@ -1,0 +1,63 @@
+name: Build and release
+
+# Push a tag matching <Version> in RecruitTracker.csproj (e.g. v1.0.0) to publish RecruitTracker.zip and plugin.json
+# as a GitHub release. GameHelper's plugin updater needs both files.
+# Run manually (Actions > Build and release > Run workflow) to build only; the zip is kept as a run artifact.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      gamehelper_ref:
+        description: 'Gordin/GameHelper2 branch or tag to build against'
+        default: 'v3.0.9'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout GameHelper2
+        uses: actions/checkout@v4
+        with:
+          repository: Gordin/GameHelper2
+          ref: ${{ github.event.inputs.gamehelper_ref || 'v3.0.9' }}
+          path: GameHelper2
+
+      - name: Checkout RecruitTracker
+        uses: actions/checkout@v4
+        with:
+          path: GameHelper2/Plugins/RecruitTracker
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build GameHelper2/Plugins/RecruitTracker/RecruitTracker.csproj -c Release
+
+      - name: Check that the tag matches the plugin version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Get-Content "GameHelper2/Plugins/RecruitTracker/bin/PluginRelease/plugin.json" -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -cne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match plugin version $version." }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RecruitTracker
+          path: GameHelper2/Plugins/RecruitTracker/bin/PluginRelease/
+
+      - name: Create release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          fail_on_unmatched_files: true
+          files: |
+            GameHelper2/Plugins/RecruitTracker/bin/PluginRelease/RecruitTracker.zip
+            GameHelper2/Plugins/RecruitTracker/bin/PluginRelease/plugin.json
