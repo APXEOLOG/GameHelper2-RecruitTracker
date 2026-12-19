@@ -2,7 +2,7 @@
 
 | File | Role |
 |---|---|
-| `RecruitTable.cs` | Finds and reads `ConquerorsAtlasRecruits.dat` (soldier, power, cost, tags). |
+| `RecruitTable.cs` | Finds and reads `ConquerorsAtlasRecruits.dat` (soldier, power, faction, tags). |
 | `Outposts.cs` | Reads outposts from `GameUi.AtlasMaps`, remembers them per character, finds routes. |
 | `RecruitTrackerCore.cs` | Plugin lifecycle, settings, atlas labels and route. |
 | `RecruitTrackerCore.Window.cs` | The list window. |
@@ -18,7 +18,7 @@
 - Units left to hire: stat `map_num_recruits_remaining` in the node's stat list (`+0x388`, vector of int32 pairs: stat id, value). `AtlasMapNode.ContentTokens` is the same list packed, but caps values at 1023. Verified: 716 at an open outpost. An open outpost without the stat has 0 (verified at (-42, 21), where the hire panel shows 0).
 - The game's own id for the stat moves with patches, so it is looked up by name in `GameStats` at run time.
 - Node `+0x368` and `+0x36A` (int16): -1 until the outpost opens, then two numbers of unknown meaning.
-- `ConquerorsAtlasRecruits.dat`: 65-byte rows, `+24` pointer to the `ConquerorsTroopTypes.dat` row, `+40` int hire cost. `ConquerorsRecruits.dat` is a different table (campaign rewards).
+- `ConquerorsAtlasRecruits.dat`: 65-byte rows, `+24` pointer to the `ConquerorsTroopTypes.dat` row, `+40` int hire cost (only used to check that rows look right). `ConquerorsRecruits.dat` is a different table (campaign rewards).
 - Troop row: `+0` id, `+29` name, `+77` power, `+221` tag list (count, pointer to 16-byte references).
 - The table isn't referenced from the atlas. `RecruitTable.FindFile` walks the loaded-files root (`Core.CurrentAreaLoadedFiles.Address`, 16 buckets of `{hash, file}` entries). File object: `+0x08` name, `+0x18` name length, `+0x28` pointer to `{first row, end}`.
 

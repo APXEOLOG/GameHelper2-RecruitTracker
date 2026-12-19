@@ -22,7 +22,6 @@ namespace RecruitTracker
             Star,
             Soldier,
             Power,
-            Cost,
             Outposts,
             Units,
             MapsAway,
@@ -89,13 +88,12 @@ namespace RecruitTracker
 
             ImGui.TextDisabled(this.StatusText());
             const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable;
-            if (ImGui.BeginTable("##recruits2", 7, flags))
+            if (ImGui.BeginTable("##recruits3", 6, flags))
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
                 ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort);
                 ImGui.TableSetupColumn(this.T("window.soldier", "Soldier"), ImGuiTableColumnFlags.WidthStretch);
                 ImGui.TableSetupColumn(this.T("window.power", "Power"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
-                ImGui.TableSetupColumn(this.T("window.cost", "Cost"), ImGuiTableColumnFlags.WidthFixed);
                 ImGui.TableSetupColumn(this.T("window.outposts", "Outposts"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
                 ImGui.TableSetupColumn(this.T("window.units", "Units"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
                 ImGui.TableSetupColumn(this.T("window.maps_away", "Maps away"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort);
@@ -135,7 +133,6 @@ namespace RecruitTracker
                 var result = column switch
                 {
                     Column.Power => a[0].Recruit.Power.CompareTo(b[0].Recruit.Power),
-                    Column.Cost => a[0].Recruit.Cost.CompareTo(b[0].Recruit.Cost),
                     Column.Outposts => a.Count.CompareTo(b.Count),
                     Column.Units => (Units(a) ?? -1).CompareTo(Units(b) ?? -1),
                     Column.MapsAway => (a[0].MapsAway ?? int.MaxValue).CompareTo(b[0].MapsAway ?? int.MaxValue),
@@ -183,7 +180,6 @@ namespace RecruitTracker
             }
 
             Cell(Number(recruit.Power));
-            Cell(Number(recruit.Cost));
             Cell(Number(group.Count));
             Cell(Units(group) is { } units ? Number(units) : string.Empty);
             Cell(this.Distance(group[0]));
@@ -210,7 +206,6 @@ namespace RecruitTracker
             ImGui.PopStyleColor();
             ImGui.EndDisabled();
             Cell(string.Empty);
-            Cell(Number(o.Recruit.Cost));
             Cell(string.Empty);
             Cell(o.Units is { } units ? Number(units) : string.Empty);
             Cell(this.Distance(o));

@@ -16,7 +16,7 @@ namespace RecruitTracker
     }
 
     /// <summary>One soldier an atlas outpost can offer.</summary>
-    internal sealed record Recruit(string Id, string Name, int Power, int Cost, IReadOnlyList<string> Tags)
+    internal sealed record Recruit(string Id, string Name, int Power, IReadOnlyList<string> Tags)
     {
         public Tier Tier { get; init; }
 
@@ -166,7 +166,7 @@ namespace RecruitTracker
                     factions = [];
             }
 
-            return new Recruit(id, name, troop.Power, row.Cost, tags) { Faction = faction };
+            return new Recruit(id, name, troop.Power, tags) { Faction = faction };
         }
 
         private static nint FindFile(nint fileRoot, string fileName)

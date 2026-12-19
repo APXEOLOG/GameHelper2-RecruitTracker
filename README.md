@@ -2,7 +2,7 @@
 
 A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas **Recruitment Outposts**. It shows which soldier each outpost offers without hovering them one by one, so you can find the types you need.
 
-- **Window** (open while the atlas is open): one row per soldier with its power, hire cost, number of outposts, units you can hire now and how many maps away the nearest one is. Click a column to sort. Expand a row to see every outpost.
+- **Window** (open while the atlas is open): one row per soldier with its power, number of outposts, units you can hire now and how many maps away the nearest one is. Click a column to sort. Expand a row to see every outpost.
 - **Veteran and Elite** soldiers have their own colours, and checkboxes to show or hide each tier.
 - **Only my faction** shows just the soldiers of your own castle's faction. The faction is read from the game; you can also choose it in the settings.
 - **Search** by name or tag (`beast`, `ranged`, `human`...).
