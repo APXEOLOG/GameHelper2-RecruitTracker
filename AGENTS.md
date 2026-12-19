@@ -13,6 +13,8 @@
 
 - Outposts are atlas nodes with map id `Conquerors_Endgame_Recruit`. Each has exactly one connection, so it is always the end of a route.
 - Node widget `+0x367` (byte): row in `ConquerorsAtlasRecruits.dat`. It is 0 on every other map, and row 0 is a real soldier. `OutpostTracker.LayoutLooksRight` relies on that to detect a moved offset.
+- Units left to hire: stat `map_num_recruits_remaining` in the node's stat list (`+0x388`, vector of int32 pairs: stat id, value). `AtlasMapNode.ContentTokens` is the same list packed, but caps values at 1023. Verified: 716 at an open outpost. An open outpost without the stat is read as 0.
+- The game's own id for the stat moves with patches, so it is looked up by name in `GameStats` at run time.
 - Node `+0x368` and `+0x36A` (int16): -1 until the outpost opens, then two numbers of unknown meaning.
 - `ConquerorsAtlasRecruits.dat`: 65-byte rows, `+24` pointer to the `ConquerorsTroopTypes.dat` row, `+40` int hire cost. `ConquerorsRecruits.dat` is a different table (campaign rewards).
 - Troop row: `+0` id, `+29` name, `+77` power, `+221` tag list (count, pointer to 16-byte references).

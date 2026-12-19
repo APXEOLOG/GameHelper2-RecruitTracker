@@ -90,6 +90,8 @@ namespace RecruitTracker
             ImGui.Unindent();
             ImGui.Checkbox(this.PluginText.Label("settings.hide_completed", "Hide completed outposts", "HideCompleted"), ref this.Settings.HideCompleted);
             ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Starred and route colour", "StarColor"), ref this.Settings.StarColor);
+            ImGui.ColorEdit4(this.PluginText.Label("settings.veteran_color", "Veteran colour", "VeteranColor"), ref this.Settings.VeteranColor);
+            ImGui.ColorEdit4(this.PluginText.Label("settings.elite_color", "Elite colour", "EliteColor"), ref this.Settings.EliteColor);
             if (ImGui.Button(this.PluginText.Label("settings.forget", "Forget remembered outposts", "Forget")))
             {
                 this.tracker.Clear(forget: true);
@@ -153,6 +155,17 @@ namespace RecruitTracker
         }
 
         private static Vector2 Center(UiElementBase element) => element.Position + (element.Size * 0.5f);
+
+        // Drawn by hand: the overlay's font has no star character.
+        private static void DrawStar(ImDrawListPtr draw, Vector2 center, float radius, uint color)
+        {
+            Vector2 Point(int i, float r) => center + (new Vector2(MathF.Sin(i * MathF.PI / 5f), -MathF.Cos(i * MathF.PI / 5f)) * r);
+            for (var i = 0; i < 10; i += 2)
+            {
+                draw.AddTriangleFilled(Point(i, radius), Point(i + 1, radius * 0.45f), Point(i + 9, radius * 0.45f), color);
+                draw.AddTriangleFilled(center, Point(i + 1, radius * 0.45f), Point(i + 9, radius * 0.45f), color);
+            }
+        }
 
         private static bool OnScreen(Vector2 p, Vector2 display) => p.X >= 0 && p.Y >= 0 && p.X <= display.X && p.Y <= display.Y;
 
@@ -219,7 +232,19 @@ namespace RecruitTracker
             File.WriteAllText(this.SeenPathname, this.tracker.Save());
         }
 
-        private bool Shown(Outpost o) => !this.Settings.HideCompleted || !o.IsCompleted;
+        private bool Shown(Outpost o) => (!this.Settings.HideCompleted || !o.IsCompleted) && o.Recruit.Tier switch
+        {
+            Tier.Veteran => this.Settings.ShowVeteran,
+            Tier.Elite => this.Settings.ShowElite,
+            _ => this.Settings.ShowBasic,
+        };
+
+        private Vector4 TierColor(Tier tier) => tier switch
+        {
+            Tier.Veteran => this.Settings.VeteranColor,
+            Tier.Elite => this.Settings.EliteColor,
+            _ => new Vector4(0.85f, 0.85f, 0.85f, 1f),
+        };
 
         private bool IsStarred(Recruit r) => this.Settings.Starred.Contains(r.Name);
 
@@ -242,13 +267,16 @@ namespace RecruitTracker
                 var center = Center(element);
                 if (!OnScreen(center, display)) continue;
 
-                var text = starred ? "★ " + o.Recruit.FullName : o.Recruit.FullName;
+                var text = o.Units is { } units ? $"{o.Recruit.FullName}: {units}" : o.Recruit.FullName;
                 var size = ImGui.CalcTextSize(text);
                 var pos = new Vector2(center.X - (size.X * 0.5f), center.Y + (this.Settings.LabelOffsetY * scale));
                 var pad = new Vector2(4, 2) * scale;
-                var color = ImGuiHelper.Color(starred ? this.Settings.StarColor : new Vector4(0.85f, 0.85f, 0.85f, 1f));
-                draw.AddRectFilled(pos - pad, pos + size + pad, ImGuiHelper.Color(new Vector4(0.05f, 0.05f, 0.05f, 0.85f)), 3f);
-                if (starred || o == target) draw.AddRect(pos - pad, pos + size + pad, color, 3f);
+                var color = ImGuiHelper.Color(this.TierColor(o.Recruit.Tier));
+                var border = starred ? ImGuiHelper.Color(this.Settings.StarColor) : color;
+                var corner = starred ? pos - pad - new Vector2(size.Y, 0) : pos - pad;
+                draw.AddRectFilled(corner, pos + size + pad, ImGuiHelper.Color(new Vector4(0.05f, 0.05f, 0.05f, 0.85f)), 3f);
+                if (starred || o == target || o.Recruit.Tier != Tier.Basic) draw.AddRect(corner, pos + size + pad, border, 3f);
+                if (starred) DrawStar(draw, pos + new Vector2(size.Y * -0.5f, size.Y * 0.5f), size.Y * 0.42f, border);
                 draw.AddText(pos, color, text);
             }
         }

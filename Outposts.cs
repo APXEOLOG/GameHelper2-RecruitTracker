@@ -5,16 +5,20 @@
 namespace RecruitTracker
 {
     using GameHelper;
+    using GameHelper.RemoteEnums;
     using GameHelper.RemoteObjects.States.InGameStateObjects;
     using Newtonsoft.Json;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
 
     /// <summary>What is remembered about an outpost between sessions.</summary>
-    internal sealed record SeenOutpost(int X, int Y, string RecruitId, AtlasMapNodeState State);
+    internal sealed record SeenOutpost(int X, int Y, string RecruitId, AtlasMapNodeState State, int? Units = null);
 
     /// <summary>An outpost to show. Index is -1 when the game doesn't have it loaded right now.</summary>
     internal sealed record Outpost(Grid Grid, Recruit Recruit, AtlasMapNodeState State, int Index, List<Grid>? Path)
     {
+        /// <summary>Gets the units left to hire; null while the outpost is locked or completed.</summary>
+        public int? Units { get; init; }
+
         public bool IsCompleted => this.State == AtlasMapNodeState.CompletedBase;
 
         public bool IsLoaded => this.Index >= 0;
@@ -28,6 +32,13 @@ namespace RecruitTracker
     {
         private const string OutpostMapId = "Conquerors_Endgame_Recruit";
         private const int RecruitIndexOffset = 0x367;
+        private const int StatsOffset = 0x388;
+
+        // Looked up by name at run time: the number changes with game patches, and a constant would be
+        // baked in when this plugin is built. Null when this GameHelper doesn't know the stat.
+        private static readonly uint? UnitsStat =
+            Enum.TryParse<GameStats>("map_num_recruits_remaining", out var stat) ? (uint)stat : null;
+
         private readonly Dictionary<Grid, SeenOutpost> seen = new();
 
         public string Status { get; private set; } = string.Empty;
@@ -79,7 +90,7 @@ namespace RecruitTracker
             for (var i = 0; i < outposts.Count; i++)
             {
                 var node = outposts[i];
-                var now = new SeenOutpost(node.GridPosition.X, node.GridPosition.Y, table.Rows[indexes[i]].Id, node.State);
+                var now = new SeenOutpost(node.GridPosition.X, node.GridPosition.Y, table.Rows[indexes[i]].Id, node.State, UnitsLeft(node));
                 loaded[node.GridPosition] = node.Index;
                 if (this.seen.TryGetValue(node.GridPosition, out var before) && before == now) continue;
                 this.seen[node.GridPosition] = now;
@@ -91,13 +102,33 @@ namespace RecruitTracker
             foreach (var (grid, s) in this.seen)
             {
                 if (table.Find(s.RecruitId) is not { } recruit) continue;
-                result.Add(loaded.TryGetValue(grid, out var index)
+                var outpost = loaded.TryGetValue(grid, out var index)
                     ? new Outpost(grid, recruit, s.State, index, routes.To(grid))
-                    : new Outpost(grid, recruit, s.State, -1, null));
+                    : new Outpost(grid, recruit, s.State, -1, null);
+                result.Add(outpost with { Units = s.Units });
             }
 
             this.Outposts = result;
             this.Status = $"{outposts.Count} outposts loaded, {this.seen.Count} known";
+        }
+
+        // The node's stat list holds (stat, value) pairs. The game leaves out stats that are 0, so an
+        // open outpost without the stat has nobody left to hire.
+        private static int? UnitsLeft(AtlasMapNode node)
+        {
+            if (UnitsStat == null || node.State != AtlasMapNodeState.AccessibleNow) return null;
+
+            // Not AtlasMapNode.ContentTokens: those are packed and can't hold a value above 1023.
+            if (!Core.Process.TryRead<GameOffsets.Natives.StdVector>(node.Address + StatsOffset, out var stats)) return null;
+            var count = (stats.Last - stats.First) / 8;
+            if (count is < 0 or > 64) return null;
+            for (var i = 0; i < count; i++)
+            {
+                if (!Core.Process.TryRead<ulong>(stats.First + ((nint)i * 8), out var entry)) return null;
+                if ((uint)entry == UnitsStat) return (int)(entry >> 32);
+            }
+
+            return 0;
         }
 
         // The index byte is 0 on every other map. After a patch moves it, ordinary maps would hold

@@ -7,6 +7,7 @@ namespace RecruitTracker
     using System.Globalization;
     using System.Numerics;
     using GameHelper.RemoteObjects.States.InGameStateObjects;
+    using GameHelper.Utils;
     using ImGuiNET;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
 
@@ -23,6 +24,7 @@ namespace RecruitTracker
             Power,
             Cost,
             Outposts,
+            Units,
             MapsAway,
         }
 
@@ -33,6 +35,10 @@ namespace RecruitTracker
         }
 
         private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+        // Units available in the open outposts of a group; null when none is open.
+        private static int? Units(List<Outpost> group) =>
+            group.Any(o => o.Units != null) ? group.Sum(o => o.Units ?? 0) : null;
 
         private static (Column Column, bool Descending) SortOrder()
         {
@@ -60,6 +66,11 @@ namespace RecruitTracker
             ImGui.Checkbox(this.PluginText.Label("window.starred_only", "Starred only", "StarredOnly"), ref this.Settings.StarredOnly);
             ImGui.SameLine();
             ImGui.Checkbox(this.PluginText.Label("window.hide_completed", "Hide completed", "HideCompletedWindow"), ref this.Settings.HideCompleted);
+            this.TierCheckbox("Basic", Tier.Basic, ref this.Settings.ShowBasic);
+            ImGui.SameLine();
+            this.TierCheckbox("Veteran", Tier.Veteran, ref this.Settings.ShowVeteran);
+            ImGui.SameLine();
+            this.TierCheckbox("Elite", Tier.Elite, ref this.Settings.ShowElite);
             if (this.selected != null)
             {
                 ImGui.SameLine();
@@ -68,7 +79,7 @@ namespace RecruitTracker
 
             ImGui.TextDisabled(this.StatusText());
             const ImGuiTableFlags flags = ImGuiTableFlags.RowBg | ImGuiTableFlags.BordersInnerH | ImGuiTableFlags.ScrollY | ImGuiTableFlags.Sortable;
-            if (ImGui.BeginTable("##recruits", 6, flags))
+            if (ImGui.BeginTable("##recruits2", 7, flags))
             {
                 ImGui.TableSetupScrollFreeze(0, 1);
                 ImGui.TableSetupColumn("##star", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoSort);
@@ -76,6 +87,7 @@ namespace RecruitTracker
                 ImGui.TableSetupColumn(this.T("window.power", "Power"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
                 ImGui.TableSetupColumn(this.T("window.cost", "Cost"), ImGuiTableColumnFlags.WidthFixed);
                 ImGui.TableSetupColumn(this.T("window.outposts", "Outposts"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
+                ImGui.TableSetupColumn(this.T("window.units", "Units"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.PreferSortDescending);
                 ImGui.TableSetupColumn(this.T("window.maps_away", "Maps away"), ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.DefaultSort);
                 ImGui.TableHeadersRow();
                 foreach (var group in this.Groups()) this.DrawGroup(group);
@@ -83,6 +95,13 @@ namespace RecruitTracker
             }
 
             ImGui.End();
+        }
+
+        private void TierCheckbox(string name, Tier tier, ref bool value)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, this.TierColor(tier));
+            ImGui.Checkbox(this.PluginText.Label("tier." + name.ToLowerInvariant(), name, "Tier" + name), ref value);
+            ImGui.PopStyleColor();
         }
 
         private List<List<Outpost>> Groups()
@@ -108,6 +127,7 @@ namespace RecruitTracker
                     Column.Power => a[0].Recruit.Power.CompareTo(b[0].Recruit.Power),
                     Column.Cost => a[0].Recruit.Cost.CompareTo(b[0].Recruit.Cost),
                     Column.Outposts => a.Count.CompareTo(b.Count),
+                    Column.Units => (Units(a) ?? -1).CompareTo(Units(b) ?? -1),
                     Column.MapsAway => (a[0].MapsAway ?? int.MaxValue).CompareTo(b[0].MapsAway ?? int.MaxValue),
                     _ => 0,
                 };
@@ -123,14 +143,16 @@ namespace RecruitTracker
             ImGui.PushID(recruit.Name);
             ImGui.TableNextRow();
             ImGui.TableNextColumn();
-            ImGui.PushStyleColor(ImGuiCol.Text, this.IsStarred(recruit) ? this.Settings.StarColor : new Vector4(0.45f, 0.45f, 0.45f, 1f));
-            if (ImGui.SmallButton("★"))
+            var starSize = ImGui.GetTextLineHeight();
+            var starAt = ImGui.GetCursorScreenPos() + new Vector2(starSize * 0.5f);
+            if (ImGui.InvisibleButton("##star", new Vector2(starSize)))
             {
                 if (!this.Settings.Starred.Remove(recruit.Name)) this.Settings.Starred.Add(recruit.Name);
                 this.SaveSettings();
             }
 
-            ImGui.PopStyleColor();
+            var starColor = this.IsStarred(recruit) ? this.Settings.StarColor : new Vector4(0.4f, 0.4f, 0.4f, ImGui.IsItemHovered() ? 1f : 0.6f);
+            DrawStar(ImGui.GetWindowDrawList(), starAt, starSize * 0.48f, ImGuiHelper.Color(starColor));
             ImGui.TableNextColumn();
             var expanded = ImGui.TreeNodeEx(recruit.Name, ImGuiTreeNodeFlags.SpanAvailWidth);
             if (recruit.Tags.Count > 0 && ImGui.IsItemHovered())
@@ -140,9 +162,20 @@ namespace RecruitTracker
                 ImGui.EndTooltip();
             }
 
+            foreach (var tier in new[] { Tier.Veteran, Tier.Elite })
+            {
+                var count = group.Count(o => o.Recruit.Tier == tier);
+                if (count == 0) continue;
+                ImGui.SameLine();
+                ImGui.PushStyleColor(ImGuiCol.Text, this.TierColor(tier));
+                ImGui.TextUnformatted($"{count} {tier}");
+                ImGui.PopStyleColor();
+            }
+
             Cell(Number(recruit.Power));
             Cell(Number(recruit.Cost));
             Cell(Number(group.Count));
+            Cell(Units(group) is { } units ? Number(units) : string.Empty);
             Cell(this.Distance(group[0]));
             if (expanded)
             {
@@ -161,12 +194,15 @@ namespace RecruitTracker
             var isSelected = this.selected is { } grid && grid.Equals(o.Grid);
             var tier = o.Recruit.Tier == Tier.Basic ? string.Empty : $"{o.Recruit.Tier}  ";
             ImGui.BeginDisabled(!o.IsLoaded);
+            ImGui.PushStyleColor(ImGuiCol.Text, this.TierColor(o.Recruit.Tier));
             if (ImGui.Selectable($"{tier}({o.Grid.X}, {o.Grid.Y})###{o.Grid.X}_{o.Grid.Y}", isSelected, ImGuiSelectableFlags.SpanAllColumns))
                 this.selected = isSelected ? null : o.Grid;
+            ImGui.PopStyleColor();
             ImGui.EndDisabled();
             Cell(string.Empty);
             Cell(Number(o.Recruit.Cost));
             Cell(string.Empty);
+            Cell(o.Units is { } units ? Number(units) : string.Empty);
             Cell(this.Distance(o));
         }
 

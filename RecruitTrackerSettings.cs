@@ -24,6 +24,21 @@ namespace RecruitTracker
         /// <summary>Leave completed outposts out of the window and the labels.</summary>
         public bool HideCompleted = true;
 
+        /// <summary>Show outposts offering ordinary soldiers.</summary>
+        public bool ShowBasic = true;
+
+        /// <summary>Show outposts offering Veteran soldiers.</summary>
+        public bool ShowVeteran = true;
+
+        /// <summary>Show outposts offering Elite soldiers.</summary>
+        public bool ShowElite = true;
+
+        /// <summary>Colour of Veteran soldiers.</summary>
+        public Vector4 VeteranColor = new(0.45f, 0.75f, 1f, 1f);
+
+        /// <summary>Colour of Elite soldiers.</summary>
+        public Vector4 EliteColor = new(1f, 0.5f, 0.25f, 1f);
+
         /// <summary>Only list starred types in the window.</summary>
         public bool StarredOnly = false;
 
