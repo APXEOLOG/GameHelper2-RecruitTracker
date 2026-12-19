@@ -17,8 +17,24 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas
 
 ## Install
 
-Needs GameHelper 3.0.9 or newer. Extract `RecruitTracker.zip` into `Plugins\RecruitTracker`, reload the plugins (or restart GameHelper) and enable **RecruitTracker** in the plugin list. Settings are kept in `Plugins\RecruitTracker\config`.
+Needs GameHelper2 **3.0.9 or later**.
+
+### From GameHelper (updates from there too)
+
+1. Open **Settings → Plugins → Add from GitHub** and enter `https://github.com/APXEOLOG/GameHelper2-RecruitTracker`.
+2. Confirm the installation, then enable **RecruitTracker** in the plugin list.
+
+### By hand
+
+1. Download `RecruitTracker.zip` from [Releases](https://github.com/APXEOLOG/GameHelper2-RecruitTracker/releases) and extract it into `Plugins\RecruitTracker`.
+2. Click **Reload all plugins** (or restart GameHelper) and enable **RecruitTracker**.
+
+Settings are kept in `Plugins\RecruitTracker\config`.
 
 ## Build
 
 Clone into `GameHelper2\Plugins\RecruitTracker` and run `dotnet build Plugins\RecruitTracker\RecruitTracker.csproj -c Release`. The zip and `plugin.json` end up in `bin\PluginRelease`.
+
+## License
+
+[MIT](LICENSE)
