@@ -33,6 +33,7 @@ namespace RecruitTracker
         private RecruitTable? table;
         private (uint Pid, nint FileRoot) tableSource;
         private string tableError = string.Empty;
+        private int detectedFaction;
         private string character = string.Empty;
         private string lastError = string.Empty;
         private DateTime pausedUntil = DateTime.MinValue;
@@ -89,6 +90,7 @@ namespace RecruitTracker
             ImGui.EndDisabled();
             ImGui.Unindent();
             ImGui.Checkbox(this.PluginText.Label("settings.hide_completed", "Hide completed outposts", "HideCompleted"), ref this.Settings.HideCompleted);
+            this.DrawFactionChoice();
             ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Starred and route colour", "StarColor"), ref this.Settings.StarColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.veteran_color", "Veteran colour", "VeteranColor"), ref this.Settings.VeteranColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.elite_color", "Elite colour", "EliteColor"), ref this.Settings.EliteColor);
@@ -120,6 +122,7 @@ namespace RecruitTracker
                 {
                     this.nextRefresh = now + RefreshInterval;
                     this.SwitchCharacter();
+                    this.detectedFaction = DetectFaction();
                     this.tracker.Update(ui.AtlasMaps, this.table);
                 }
 
@@ -232,7 +235,53 @@ namespace RecruitTracker
             File.WriteAllText(this.SeenPathname, this.tracker.Save());
         }
 
-        private bool Shown(Outpost o) => (!this.Settings.HideCompleted || !o.IsCompleted) && o.Recruit.Tier switch
+        /// <summary>Gets the player's faction as a row of <see cref="RecruitTable.Factions" />; 0 when unknown.</summary>
+        private int MyFaction()
+        {
+            if (this.table is not { Factions.Count: > 0 } t) return 0;
+            for (var i = 1; i < t.Factions.Count; i++)
+            {
+                if (t.Factions[i] == this.Settings.FactionOverride) return i;
+            }
+
+            return this.detectedFaction < t.Factions.Count ? this.detectedFaction : 0;
+        }
+
+        // The castle data starts with the chosen faction's row number. The server data and the castle panel
+        // both point to it; after a patch moves either offset they no longer agree, and the faction is unknown.
+        private static int DetectFaction()
+        {
+            var state = Core.States.InGameStateObject;
+            return Core.Process.TryRead<nint>(state.CurrentAreaInstance.ServerDataObject.Address + 0x28C8, out var holder) &&
+                   Core.Process.TryRead<nint>(holder + 0x1B8, out var castle) && castle != 0 &&
+                   Core.Process.TryRead<nint>(state.GameUi.Address + 0x9F8, out var panel) &&
+                   Core.Process.TryRead<nint>(panel + 0x360, out var shown) && shown == castle &&
+                   Core.Process.TryRead<byte>(castle, out var faction)
+                ? faction
+                : 0;
+        }
+
+        private void DrawFactionChoice()
+        {
+            if (this.table is not { Factions.Count: > 0 } t) return;
+            var automatic = this.T("settings.faction_auto", "Automatic");
+            var detected = this.detectedFaction > 0 && this.detectedFaction < t.Factions.Count
+                ? t.Factions[this.detectedFaction]
+                : this.T("settings.faction_unknown", "not found");
+            var current = this.Settings.FactionOverride.Length > 0 ? this.Settings.FactionOverride : $"{automatic} ({detected})";
+            if (!ImGui.BeginCombo(this.PluginText.Label("settings.faction", "My faction", "MyFaction"), current)) return;
+            if (ImGui.Selectable($"{automatic} ({detected})", this.Settings.FactionOverride.Length == 0)) this.Settings.FactionOverride = string.Empty;
+            for (var i = 1; i < t.Factions.Count; i++)
+            {
+                if (this.table.Rows.Any(r => r.Faction == i) && ImGui.Selectable(t.Factions[i], this.Settings.FactionOverride == t.Factions[i]))
+                    this.Settings.FactionOverride = t.Factions[i];
+            }
+
+            ImGui.EndCombo();
+        }
+
+        private bool Shown(Outpost o) => (!this.Settings.HideCompleted || !o.IsCompleted) &&
+            (!this.Settings.MyFactionOnly || this.MyFaction() is 0 || o.Recruit.Faction == this.MyFaction()) && o.Recruit.Tier switch
         {
             Tier.Veteran => this.Settings.ShowVeteran,
             Tier.Elite => this.Settings.ShowElite,

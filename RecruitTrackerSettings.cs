@@ -24,6 +24,12 @@ namespace RecruitTracker
         /// <summary>Leave completed outposts out of the window and the labels.</summary>
         public bool HideCompleted = true;
 
+        /// <summary>Only show soldiers of the player's own faction.</summary>
+        public bool MyFactionOnly = false;
+
+        /// <summary>The player's faction, by name; empty to read it from the game.</summary>
+        public string FactionOverride = string.Empty;
+
         /// <summary>Show outposts offering ordinary soldiers.</summary>
         public bool ShowBasic = true;
 

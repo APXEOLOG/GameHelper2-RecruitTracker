@@ -20,6 +20,9 @@ namespace RecruitTracker
     {
         public Tier Tier { get; init; }
 
+        /// <summary>Gets the row in <see cref="RecruitTable.Factions" />; 0 is "no faction".</summary>
+        public int Faction { get; init; }
+
         public string FullName => this.Tier == Tier.Basic ? this.Name : $"{this.Name} ({this.Tier})";
     }
 
@@ -31,25 +34,32 @@ namespace RecruitTracker
     internal sealed class RecruitTable
     {
         private const string FileName = "Data/Balance/ConquerorsAtlasRecruits.dat";
+        private const string FactionsFileName = "Data/Balance/ConquerorsFactions.dat";
+        private const int FactionRowSize = 188;
+        private const int FactionNameOffset = 20;
         private const int BucketCount = 16;
         private const int BucketSize = 0x40;
         private const int RowSize = 65;
         private readonly Dictionary<string, Recruit> byId;
 
-        private RecruitTable(IReadOnlyList<Recruit> rows)
+        private RecruitTable(IReadOnlyList<Recruit> rows, IReadOnlyList<string> factions)
         {
             this.Rows = rows;
+            this.Factions = factions;
             this.byId = rows.GroupBy(r => r.Id).ToDictionary(g => g.Key, g => g.First());
         }
 
         public IReadOnlyList<Recruit> Rows { get; }
+
+        /// <summary>Gets faction names by row; row 0 is "no faction". Empty when they couldn't be read.</summary>
+        public IReadOnlyList<string> Factions { get; }
 
         public Recruit? Find(string id) => this.byId.GetValueOrDefault(id);
 
         /// <summary>Reads the table, or explains why it can't be used.</summary>
         public static RecruitTable? TryLoad(nint fileRoot, out string error)
         {
-            var file = FindFile(fileRoot);
+            var file = FindFile(fileRoot, FileName);
             if (file == 0)
             {
                 error = "recruit table not loaded by the game yet";
@@ -70,10 +80,11 @@ namespace RecruitTracker
                 return null;
             }
 
+            var (factionStart, factions) = ReadFactions(fileRoot);
             var rows = new List<Recruit>();
             for (var address = range.First; address < range.End; address += RowSize)
             {
-                if (ReadRow(address) is not { } row)
+                if (ReadRow(address, factionStart, ref factions) is not { } row)
                 {
                     error = $"recruit table row {rows.Count} looks wrong; the plugin needs an update";
                     return null;
@@ -83,7 +94,7 @@ namespace RecruitTracker
             }
 
             error = string.Empty;
-            return new RecruitTable(WithTiers(rows));
+            return new RecruitTable(WithTiers(rows), factions);
         }
 
         // "...Veteran" and "...Elite" ids are tiers only when the same soldier also exists without the
@@ -107,7 +118,23 @@ namespace RecruitTracker
             }
         }
 
-        private static Recruit? ReadRow(nint address)
+        // Factions only feed a filter, so a problem here turns that filter off instead of failing.
+        private static (nint Start, List<string> Names) ReadFactions(nint fileRoot)
+        {
+            var file = FindFile(fileRoot, FactionsFileName);
+            if (file == 0 || !Core.Process.TryRead<LoadedFile>(file, out var info) ||
+                !Core.Process.TryRead<RowRange>(info.Rows, out var range))
+                return (0, []);
+
+            var bytes = range.End - range.First;
+            if (range.First == 0 || bytes is <= 0 or > 64 * FactionRowSize || bytes % FactionRowSize != 0) return (0, []);
+            var names = new List<string>();
+            for (var row = range.First; row < range.End; row += FactionRowSize)
+                names.Add(Core.Process.TryRead<nint>(row + FactionNameOffset, out var name) ? Text(name) : string.Empty);
+            return names.Skip(1).All(n => n.Length > 0) ? (range.First, names) : (0, []);
+        }
+
+        private static Recruit? ReadRow(nint address, nint factionStart, ref List<string> factions)
         {
             if (!Core.Process.TryRead<RecruitRow>(address, out var row) || row.Cost is <= 0 or > 1_000_000 ||
                 !Core.Process.TryRead<TroopRow>(row.Troop, out var troop) || troop.Power is <= 0 or > 10_000)
@@ -129,10 +156,20 @@ namespace RecruitTracker
                 }
             }
 
-            return new Recruit(id, name, troop.Power, row.Cost, tags);
+            var faction = 0;
+            if (factions.Count > 0)
+            {
+                var offset = troop.Faction - factionStart;
+                if (offset >= 0 && offset % FactionRowSize == 0 && offset / FactionRowSize < factions.Count)
+                    faction = (int)(offset / FactionRowSize);
+                else
+                    factions = [];
+            }
+
+            return new Recruit(id, name, troop.Power, row.Cost, tags) { Faction = faction };
         }
 
-        private static nint FindFile(nint fileRoot)
+        private static nint FindFile(nint fileRoot, string fileName)
         {
             if (fileRoot == 0 || !Core.Process.TryRead<nint>(fileRoot, out var buckets)) return 0;
             for (var i = 0; i < BucketCount; i++)
@@ -143,7 +180,7 @@ namespace RecruitTracker
                 {
                     if (Core.Process.TryRead<nint>(entry + 8, out var address) && address != 0 &&
                         Core.Process.TryRead<LoadedFile>(address, out var file) &&
-                        file.NameLength == FileName.Length && Text(file.Name) == FileName)
+                        file.NameLength == fileName.Length && Text(file.Name) == fileName)
                         return address;
                 }
             }
@@ -187,6 +224,7 @@ namespace RecruitTracker
         private struct TroopRow
         {
             [FieldOffset(0)] public nint Id;
+            [FieldOffset(8)] public nint Faction;
             [FieldOffset(29)] public nint Name;
             [FieldOffset(77)] public int Power;
             [FieldOffset(221)] public long TagCount;

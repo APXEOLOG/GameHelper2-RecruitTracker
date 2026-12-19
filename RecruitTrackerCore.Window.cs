@@ -71,6 +71,14 @@ namespace RecruitTracker
             this.TierCheckbox("Veteran", Tier.Veteran, ref this.Settings.ShowVeteran);
             ImGui.SameLine();
             this.TierCheckbox("Elite", Tier.Elite, ref this.Settings.ShowElite);
+            ImGui.SameLine();
+            var faction = this.MyFaction();
+            var label = this.T("window.my_faction", "Only my faction");
+            ImGui.BeginDisabled(faction == 0);
+            ImGui.Checkbox(faction == 0 ? $"{label}###MyFactionOnly" : $"{label} ({this.table!.Factions[faction]})###MyFactionOnly", ref this.Settings.MyFactionOnly);
+            ImGui.EndDisabled();
+            if (faction == 0 && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                ImGui.SetTooltip(this.T("window.faction_unknown", "Your faction wasn't found. Choose it in the plugin's settings."));
             if (this.selected != null)
             {
                 ImGui.SameLine();
