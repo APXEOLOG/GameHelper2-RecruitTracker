@@ -11,7 +11,7 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas
 - **Labels:** the soldier's name on each outpost, for all or only starred soldiers.
 - **Memory:** the game only loads part of the atlas at a time, so outposts you have seen are remembered for each character. Those show "not loaded" until you pan back to them.
 
-"Maps away" is the number of maps to finish before the outpost opens. "open" means you can hire there now. Outposts the game marks completed are hidden by default.
+"Maps away" is the number of maps to finish before the outpost opens. "open" means you can hire there now. Outposts the game marks completed are hidden by default, and so are open outposts with 0 units (a game bug).
 
 **Display only.** The plugin never clicks, types or sends anything to the game.
 

@@ -24,6 +24,8 @@
   "window.filter": "Soldier or tag (beast, ranged)",
   "window.starred_only": "Starred only",
   "window.hide_completed": "Hide completed",
+  "settings.hide_empty": "Hide bugged outposts with 0 units",
+  "window.hide_empty": "Hide 0 units",
   "window.clear_route": "Clear route",
   "window.soldier": "Soldier",
   "window.power": "Power",

@@ -66,6 +66,8 @@ namespace RecruitTracker
             ImGui.Checkbox(this.PluginText.Label("window.starred_only", "Starred only", "StarredOnly"), ref this.Settings.StarredOnly);
             ImGui.SameLine();
             ImGui.Checkbox(this.PluginText.Label("window.hide_completed", "Hide completed", "HideCompletedWindow"), ref this.Settings.HideCompleted);
+            ImGui.SameLine();
+            ImGui.Checkbox(this.PluginText.Label("window.hide_empty", "Hide 0 units", "HideEmptyWindow"), ref this.Settings.HideEmpty);
             this.TierCheckbox("Basic", Tier.Basic, ref this.Settings.ShowBasic);
             ImGui.SameLine();
             this.TierCheckbox("Veteran", Tier.Veteran, ref this.Settings.ShowVeteran);

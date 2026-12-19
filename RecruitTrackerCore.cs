@@ -91,6 +91,7 @@ namespace RecruitTracker
             ImGui.Unindent();
             ImGui.Checkbox(this.PluginText.Label("settings.hide_completed", "Hide completed outposts", "HideCompleted"), ref this.Settings.HideCompleted);
             this.DrawFactionChoice();
+            ImGui.Checkbox(this.PluginText.Label("settings.hide_empty", "Hide bugged outposts with 0 units", "HideEmpty"), ref this.Settings.HideEmpty);
             ImGui.ColorEdit4(this.PluginText.Label("settings.star_color", "Starred and route colour", "StarColor"), ref this.Settings.StarColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.veteran_color", "Veteran colour", "VeteranColor"), ref this.Settings.VeteranColor);
             ImGui.ColorEdit4(this.PluginText.Label("settings.elite_color", "Elite colour", "EliteColor"), ref this.Settings.EliteColor);
@@ -281,6 +282,7 @@ namespace RecruitTracker
         }
 
         private bool Shown(Outpost o) => (!this.Settings.HideCompleted || !o.IsCompleted) &&
+            (!this.Settings.HideEmpty || o.Units != 0) &&
             (!this.Settings.MyFactionOnly || this.MyFaction() is 0 || o.Recruit.Faction == this.MyFaction()) && o.Recruit.Tier switch
         {
             Tier.Veteran => this.Settings.ShowVeteran,

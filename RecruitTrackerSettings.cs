@@ -45,6 +45,9 @@ namespace RecruitTracker
         /// <summary>Colour of Elite soldiers.</summary>
         public Vector4 EliteColor = new(1f, 0.5f, 0.25f, 1f);
 
+        /// <summary>Leave out open outposts with no units to hire (a game bug, as of 1.0.0).</summary>
+        public bool HideEmpty = true;
+
         /// <summary>Only list starred types in the window.</summary>
         public bool StarredOnly = false;
 
