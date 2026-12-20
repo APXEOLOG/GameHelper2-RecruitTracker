@@ -4,7 +4,6 @@
 
 namespace RecruitTracker
 {
-    using System.Diagnostics;
     using System.Globalization;
     using System.Numerics;
     using System.Runtime.InteropServices;
@@ -74,6 +73,7 @@ namespace RecruitTracker
         {
             ImGui.TextWrapped(this.T("plugin.description", string.Empty));
             ImGui.Checkbox(this.PluginText.Label("settings.show_window", "Show the window while the atlas is open", "ShowWindow"), ref this.Settings.ShowWindow);
+            ImGui.Checkbox(this.PluginText.Label("settings.show_button", "Show a button that opens and closes the window", "ShowButton"), ref this.Settings.ShowButton);
             ImGui.Checkbox(this.PluginText.Label("settings.show_labels", "Show soldier names on the atlas", "ShowLabels"), ref this.Settings.ShowLabels);
             ImGui.Indent();
             ImGui.BeginDisabled(!this.Settings.ShowLabels);
@@ -101,7 +101,7 @@ namespace RecruitTracker
                 var ui = Core.States.InGameStateObject.GameUi;
                 var atlas = ui.Atlas;
                 if (atlas.Address == IntPtr.Zero || !atlas.IsVisible || ui.RightPanel.IsVisible) return;
-                if (!Core.Process.Foreground && !IsOverlayForeground()) return;
+                if (!IsGameOrOverlayFocused()) return;
 
                 this.LoadTable(now);
                 if (this.table != null && now >= this.nextRefresh)
@@ -124,18 +124,23 @@ namespace RecruitTracker
             }
 
             // Outside the try: an exception halfway would leave ImGui's window stack unbalanced anyway.
+            if (this.Settings.ShowButton) this.DrawToggle();
             if (this.Settings.ShowWindow) this.DrawWindow();
+        }
+
+        /// <summary>The overlay counts too: clicking one of its windows takes the focus from the game.</summary>
+        private static bool IsGameOrOverlayFocused()
+        {
+            if (Core.Process.Foreground) return true;
+            _ = GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
+            return pid == (uint)Environment.ProcessId;
         }
 
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
 
-        // Clicking our own window puts the overlay in the foreground.
-        private static bool IsOverlayForeground()
-        {
-            using var self = Process.GetCurrentProcess();
-            return self.MainWindowHandle == GetForegroundWindow();
-        }
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 
         private static Vector2 Center(UiElementBase element) => element.Position + (element.Size * 0.5f);
 

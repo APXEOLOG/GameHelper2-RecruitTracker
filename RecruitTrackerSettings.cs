@@ -15,6 +15,9 @@ namespace RecruitTracker
         /// <summary>Show the window while the atlas is open.</summary>
         public bool ShowWindow = true;
 
+        /// <summary>Show a small button on the atlas that opens and closes the window.</summary>
+        public bool ShowButton = true;
+
         /// <summary>Write the soldier type on each outpost on the atlas.</summary>
         public bool ShowLabels = true;
 

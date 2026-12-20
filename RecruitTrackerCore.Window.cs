@@ -50,6 +50,25 @@ namespace RecruitTracker
             }
         }
 
+        // A small button on the atlas; drag its edge to move it, and ImGui remembers where.
+        private void DrawToggle()
+        {
+            ImGui.SetNextWindowPos(new Vector2(ImGui.GetIO().DisplaySize.X * 0.5f, 8f), ImGuiCond.FirstUseEver, new Vector2(0.5f, 0f));
+            ImGui.SetNextWindowBgAlpha(0.88f);
+            const ImGuiWindowFlags flags = ImGuiWindowFlags.NoDecoration | ImGuiWindowFlags.AlwaysAutoResize |
+                                           ImGuiWindowFlags.NoFocusOnAppearing | ImGuiWindowFlags.NoNav;
+            if (ImGui.Begin("##RecruitTrackerToggle", flags))
+            {
+                var open = this.Settings.ShowWindow;
+                if (open) ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+                if (ImGui.Button($"{this.T("window.button", "Recruits")}###Toggle")) this.Settings.ShowWindow = !open;
+                if (open) ImGui.PopStyleColor();
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip(this.T(open ? "window.button_close" : "window.button_open", open ? "Close the outposts window" : "Open the outposts window"));
+            }
+
+            ImGui.End();
+        }
+
         private void DrawWindow()
         {
             ImGui.SetNextWindowSize(new Vector2(600, 420), ImGuiCond.FirstUseEver);

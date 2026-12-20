@@ -32,5 +32,9 @@
   "window.maps_away": "Maps away",
   "window.completed": "completed",
   "window.open": "open",
-  "window.not_loaded": "not loaded"
+  "window.not_loaded": "not loaded",
+  "settings.show_button": "Show a button that opens and closes the window",
+  "window.button": "Recruits",
+  "window.button_open": "Open the outposts window",
+  "window.button_close": "Close the outposts window"
 }

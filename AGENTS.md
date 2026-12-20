@@ -23,3 +23,5 @@
 - The table isn't referenced from the atlas. `RecruitTable.FindFile` walks the loaded-files root (`Core.CurrentAreaLoadedFiles.Address`, 16 buckets of `{hash, file}` entries). File object: `+0x08` name, `+0x18` name length, `+0x28` pointer to `{first row, end}`.
 
 Checked against tooltips: index 49 = Gemling Shieldbearer, index 21 = Iron Thaumaturgist (cost 200).
+
+- Draw only while `IsGameOrOverlayFocused()`: the game or one of the overlay's windows has focus.
