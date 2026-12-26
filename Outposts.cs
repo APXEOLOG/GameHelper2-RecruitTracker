@@ -7,6 +7,7 @@ namespace RecruitTracker
     using GameHelper;
     using GameHelper.RemoteEnums;
     using GameHelper.RemoteObjects.States.InGameStateObjects;
+    using GameOffsets.Objects.UiElement;
     using Grid = GameOffsets.Natives.StdTuple2D<int>;
 
     /// <summary>What is remembered about an outpost while the game has it unloaded.</summary>
@@ -30,8 +31,7 @@ namespace RecruitTracker
     internal sealed class OutpostTracker
     {
         private const string OutpostMapId = "Conquerors_Endgame_Recruit";
-        private const int RecruitIndexOffset = 0x367;
-        private const int StatsOffset = 0x388;
+        private const int RecruitIndexOffset = 0x369; // 1.0.0: 0x367
 
         // Looked up by name at run time: the number changes with game patches, and a constant would be
         // baked in when this plugin is built. Null when this GameHelper doesn't know the stat.
@@ -96,7 +96,9 @@ namespace RecruitTracker
             if (UnitsStat == null || node.State != AtlasMapNodeState.AccessibleNow) return null;
 
             // Not AtlasMapNode.ContentTokens: those are packed and can't hold a value above 1023.
-            if (!Core.Process.TryRead<GameOffsets.Natives.StdVector>(node.Address + StatsOffset, out var stats)) return null;
+            // The position comes from GameHelper's own node layout, so its updates keep this right.
+            if (!Core.Process.TryRead<AtlasNodeOffsets>(node.Address, out var data)) return null;
+            var stats = data.ContentVector;
             var count = (stats.Last - stats.First) / 8;
             if (count is < 0 or > 64) return null;
             for (var i = 0; i < count; i++)

@@ -11,7 +11,7 @@ on:
     inputs:
       gamehelper_ref:
         description: 'Gordin/GameHelper2 branch or tag to build against'
-        default: 'v3.0.9'
+        default: 'v3.0.12'
 
 permissions:
   contents: write
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: Gordin/GameHelper2
-          ref: ${{ github.event.inputs.gamehelper_ref || 'v3.0.9' }}
+          ref: ${{ github.event.inputs.gamehelper_ref || 'v3.0.12' }}
           path: GameHelper2
 
       - name: Checkout RecruitTracker
