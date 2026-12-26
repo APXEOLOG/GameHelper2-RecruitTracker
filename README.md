@@ -17,7 +17,7 @@ A [GameHelper2](https://github.com/Gordin/GameHelper2) plugin for the PoE2 atlas
 
 ## Install
 
-Needs GameHelper2 **3.0.9 or later**.
+Needs GameHelper2 **3.0.12 or later**.
 
 ### From GameHelper (updates from there too)
 
